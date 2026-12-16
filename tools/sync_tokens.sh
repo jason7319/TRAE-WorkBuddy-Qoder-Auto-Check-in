@@ -1,5 +1,5 @@
 #!/bin/bash
-# 把本机最新的 TRAE / WorkBuddy / Qoder token 推送到 GitHub Actions Secrets。
+# 把本机最新的 TRAE / WorkBuddy token 推送到 GitHub Actions Secrets。
 # 幂等：每次覆盖同名 Secret；读取失败只记日志，不重试，避免反复触发风控。
 #
 # 用法：
@@ -86,21 +86,5 @@ else
     echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR TRAE token 不可用：$(tail -1 "$TRAE_ERR" 2>/dev/null)"
 fi
 rm -f "$TRAE_ERR"
-
-# Qoder CN：Electron safeStorage 解密后的 token
-# token 为不透明字符串（dt- 前缀），无法从字符串本身判断有效期，改用文件里的 expiresAt；
-# 剩余不足 2 天时自动唤起客户端刷新，避免把将过期的 token 推上去。
-QODER_ERR=$(mktemp)
-QODER_TOKEN=$("$PYTHON_BIN" "$PROJECT/tools/decrypt_qoder_token.py" --ensure-fresh --stdout 2>"$QODER_ERR" | tail -1)
-if [ -n "$QODER_TOKEN" ]; then
-    if printf '%s' "$QODER_TOKEN" | gh secret set QODER_TOKEN --repo "$REPO" 2>&1; then
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] QODER_TOKEN 已更新（${#QODER_TOKEN} 字符）"
-    else
-        echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR QODER_TOKEN 推送失败（网络不通？）"
-    fi
-else
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] ERROR Qoder token 不可用：$(tail -1 "$QODER_ERR" 2>/dev/null)"
-fi
-rm -f "$QODER_ERR"
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] 同步结束"
