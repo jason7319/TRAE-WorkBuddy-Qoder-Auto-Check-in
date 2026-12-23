@@ -3,7 +3,7 @@ name: Token Expiry Check
 # 每天北京时间 07:50 检查 token 到期情况（UTC 23:50），在每日签到前提醒
 on:
   schedule:
-    - cron: '50 23 * * *'
+    - cron: '48 23 * * *'  # UTC 23:48 = 北京 7:48
   workflow_dispatch:
     inputs:
       warn_days:
