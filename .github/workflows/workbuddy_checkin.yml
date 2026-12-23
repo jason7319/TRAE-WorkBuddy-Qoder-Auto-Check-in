@@ -3,7 +3,7 @@ name: WorkBuddy Daily Check-in
 # 想要准点可加外部触发，见 GUIDE.md「二、准点触发」
 on:
   schedule:
-    - cron: '13 0 * * *'  # UTC 2:13 = 北京 10:13（错开整点高峰）
+    - cron: '12 0 * * *'  # UTC 0:12 = 北京 8:12（8:20 之前，错开整点高峰）
   workflow_dispatch:
 
 permissions:
