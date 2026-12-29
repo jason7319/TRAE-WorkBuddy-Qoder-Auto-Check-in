@@ -1,7 +1,15 @@
 #!/usr/bin/env python3
-"""WorkBuddy 每日签到（云端版）。token 从环境变量读取，不落盘。"""
+"""WorkBuddy 每日签到（云端版，支持多账号）。token 从环境变量读取，不落盘。
+
+凭证约定（credentials / GitHub Secrets）：
+  账号1: WORKBUDDY_ACCESS_TOKEN  / WORKBUDDY_UID
+  账号2: WORKBUDDY_ACCESS_TOKEN_2 / WORKBUDDY_UID_2
+  账号N: WORKBUDDY_ACCESS_TOKEN_N / WORKBUDDY_UID_N
+脚本自动发现所有 WORKBUDDY_ACCESS_TOKEN* 变量并逐个签到，单个账号失败不影响其它账号。
+"""
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.request
@@ -33,13 +41,29 @@ def post(url, headers):
         return None
 
 
-def main():
-    token = os.environ.get("WORKBUDDY_ACCESS_TOKEN", "").strip()
-    uid = os.environ.get("WORKBUDDY_UID", "").strip()
-    if not token:
-        log("[x] 缺少 WORKBUDDY_ACCESS_TOKEN")
-        sys.exit(1)
+def discover_accounts():
+    """发现所有 WORKBUDDY_ACCESS_TOKEN[,_N] 账号，返回 [(label, token, uid), ...]。"""
+    pat = re.compile(r"^WORKBUDDY_ACCESS_TOKEN(?:_(\d+))?$")
+    found = []
+    for k, v in os.environ.items():
+        m = pat.match(k)
+        if not m:
+            continue
+        tok = (v or "").strip()
+        if not tok:
+            continue
+        suffix = m.group(1) or "1"
+        uid_key = "WORKBUDDY_UID" if suffix == "1" else f"WORKBUDDY_UID_{suffix}"
+        uid = (os.environ.get(uid_key, "") or "").strip()
+        label = f"账号{suffix}"
+        if uid:
+            label += f"({uid[:8]})"
+        found.append((int(suffix), label, tok, uid))
+    found.sort(key=lambda x: x[0])
+    return [(label, tok, uid) for _, label, tok, uid in found]
 
+
+def checkin_one(label, token, uid):
     headers = {
         "Authorization": f"Bearer {token}",
         "Accept": "application/json",
@@ -50,26 +74,47 @@ def main():
     if uid:
         headers["X-User-Id"] = uid
 
-    # 直接签到。注意：checkin-status 的 today_checked_in 字段实测不可靠（UI 已签仍显示
-    # false），以 daily-checkin 的返回码为准：0=成功，10001=今天已签。
+    # checkin-status 的 today_checked_in 实测不可靠，以 daily-checkin 返回码为准：
+    # 0=签到成功，10001=今天已签。
     r = post(CHECKIN_URL, headers)
     if r is None:
-        sys.exit(1)
+        log(f"[{label}] [x] 签到请求失败")
+        return False
     code = r.get("code")
     msg = r.get("msg", "")
     if code == 0:
-        log(f"签到成功: {json.dumps(r.get('data') or {}, ensure_ascii=False)[:300]}")
+        log(f"[{label}] 签到成功: {json.dumps(r.get('data') or {}, ensure_ascii=False)[:300]}")
     elif code == 10001:
-        log(f"今天已签到: {msg}")
+        log(f"[{label}] 今天已签到: {msg}")
     else:
-        log(f"[x] 签到失败 code={code} msg={msg}")
-        sys.exit(1)
+        log(f"[{label}] [x] 签到失败 code={code} msg={msg}")
+        return False
 
-    # 签到后查一次状态展示积分（尽力而为，失败不影响结果）
     st = post(STATUS_URL, headers)
     if st and st.get("code") == 0:
         d = st.get("data") or {}
-        log(f"账户状态: 连续{d.get('streak_days')}天 本周{d.get('week_checkin_days')}天")
+        log(f"[{label}] 账户状态: 连续{d.get('streak_days')}天 本周{d.get('week_checkin_days')}天")
+    return True
+
+
+def main():
+    accounts = discover_accounts()
+    if not accounts:
+        log("[x] 未找到任何 WORKBUDDY_ACCESS_TOKEN")
+        sys.exit(1)
+    log(f"共发现 {len(accounts)} 个 WorkBuddy 账号")
+    failed = 0
+    for label, token, uid in accounts:
+        try:
+            if not checkin_one(label, token, uid):
+                failed += 1
+        except Exception as e:
+            log(f"[{label}] [x] 异常: {e}")
+            failed += 1
+    if failed:
+        log(f"[x] {failed}/{len(accounts)} 个账号签到失败")
+        sys.exit(1)
+    log(f"全部 {len(accounts)} 个账号完成")
 
 
 if __name__ == "__main__":
