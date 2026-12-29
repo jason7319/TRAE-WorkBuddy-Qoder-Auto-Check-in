@@ -16,11 +16,26 @@ REPO = os.environ.get("GITHUB_REPOSITORY", "jason7319/TRAE-WorkBuddy-Qoder-Auto-
 GH_TOKEN = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN", "")
 ISSUE_TITLE = "Token 到期提醒（自动签到）"
 
-# token 环境变量名 -> 展示名
-TOKENS = {
-    "WORKBUDDY_ACCESS_TOKEN": "WorkBuddy",
-    "TRAE_JWT": "TRAE",
-}
+import re
+
+
+def build_tokens():
+    """动态发现所有 WORKBUDDY_ACCESS_TOKEN[,_N] 账号 + TRAE_JWT。"""
+    tokens = []
+    pat = re.compile(r"^WORKBUDDY_ACCESS_TOKEN(?:_(\d+))?$")
+    wb = []
+    for k in os.environ:
+        m = pat.match(k)
+        if m and (os.environ.get(k, "") or "").strip():
+            wb.append((int(m.group(1) or "1"), k))
+    wb.sort()
+    for idx, name in wb:
+        tokens.append((name, "WorkBuddy" if idx == 1 else f"WorkBuddy-{idx}"))
+    tokens.append(("TRAE_JWT", "TRAE"))
+    return tokens
+
+
+TOKENS = build_tokens()
 
 
 def log(msg):
@@ -59,7 +74,7 @@ def main():
     statuses = []  # (name, state, detail)
     alerts = []
 
-    for env_name, label in TOKENS.items():
+    for env_name, label in TOKENS:
         token = os.environ.get(env_name, "").strip()
         if not token:
             statuses.append((label, "MISSING", "Secret 未设置"))
