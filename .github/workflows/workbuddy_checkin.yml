@@ -24,4 +24,6 @@ jobs:
         env:
           WORKBUDDY_ACCESS_TOKEN: ${{ secrets.WORKBUDDY_ACCESS_TOKEN }}
           WORKBUDDY_UID: ${{ secrets.WORKBUDDY_UID }}
+          WORKBUDDY_ACCESS_TOKEN_2: ${{ secrets.WORKBUDDY_ACCESS_TOKEN_2 }}
+          WORKBUDDY_UID_2: ${{ secrets.WORKBUDDY_UID_2 }}
         run: python3 workbuddy_checkin.py
